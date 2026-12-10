@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { db, authorized, deny } from '../../../../lib/db';
+import { getAll, authorized, deny } from '../../../../lib/db';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -23,14 +23,13 @@ function title(ws, t, sub) {
 }
 
 export async function GET(req) {
-  if (!authorized(req)) return deny();
-  const d = await db();
-  const [tasks, projects, stages, parties, reminders] = await Promise.all([d.all('SELECT * FROM tasks ORDER BY project, id'), d.all('SELECT * FROM projects ORDER BY sort'), d.all('SELECT * FROM stages ORDER BY sort'), d.all('SELECT * FROM parties ORDER BY id'), d.all('SELECT * FROM reminders ORDER BY due')]);
+  if (!(await authorized(req))) return deny();
+  const { tasks, projects, stages, parties, reminders } = await getAll();
   const today = new Date(); const t0 = iso(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())));
   const doneSet = new Set(stages.filter(s => Number(s.done)).map(s => s.name));
   const sColor = Object.fromEntries(stages.map(s => [s.name, s.color]));
   const pName = Object.fromEntries(projects.map(p => [p.id, p.name]));
-  const wb = new ExcelJS.Workbook(); wb.creator = 'Nexuses CX Product Tracker'; wb.created = new Date();
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Nexuses · HFMS Website Task Tracker'; wb.created = new Date();
   const N = tasks.length; const last = 4 + N;
   const ws = wb.addWorksheet('Summary', { views: [{ showGridLines: false }] });
   const wg = wb.addWorksheet('Gantt', { views: [{ state: 'frozen', xSplit: 7, ySplit: 5, showGridLines: false }] });
@@ -59,7 +58,7 @@ export async function GET(req) {
   wt.addConditionalFormatting({ ref: `M5:M${last}`, rules: [{ type: 'dataBar', minLength: 0, maxLength: 100, cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 1 }], color: { argb: INDIGO }, gradient: false }] });
 
   /* Summary */
-  title(ws, 'CX Platform: product development summary', `Nexuses × RSM Kuwait · exported ${t0}. Counts are live formulas over the Tasks sheet.`);
+  title(ws, 'HFMS Website: task tracker summary', `Nexuses × HFMS · exported ${t0}. Counts are live formulas over the Tasks sheet.`);
   ws.getColumn(1).width = 30; for (let i = 2; i <= 8; i++) ws.getColumn(i).width = 15;
   header(ws, 4, ['Project', 'Items', 'Done', '% done', 'Avg progress', 'Overdue', 'Due in 7 days', 'Waiting on someone']);
   const TR = `Tasks!$B$5:$B$${last}`, TS = `Tasks!$F$5:$F$${last}`, TK = `Tasks!$K$5:$K$${last}`, TN = `Tasks!$N$5:$N$${last}`, TM = `Tasks!$M$5:$M$${last}`, TO = `Tasks!$O$5:$O$${last}`;
@@ -173,5 +172,5 @@ export async function GET(req) {
 
   wb.worksheets.forEach(w => { w.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } }; });
   const buf = await wb.xlsx.writeBuffer();
-  return new Response(buf, { headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': `attachment; filename="CX-Product-Tracker-${t0}.xlsx"` } });
+  return new Response(buf, { headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': `attachment; filename="HFMS-Task-Tracker-${t0}.xlsx"` } });
 }

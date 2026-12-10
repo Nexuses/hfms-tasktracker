@@ -1,1 +1,1 @@
-export default { serverExternalPackages: ['@libsql/client', 'libsql', 'pg', 'exceljs'] };
+export default { serverExternalPackages: ['mongodb', 'exceljs'] };

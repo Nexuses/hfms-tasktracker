@@ -30,14 +30,14 @@ export default function App({ initialView = 'home' }) {
   const [toast, setToast] = useState('');
   const [menu, setMenu] = useState(false);
 
-  useEffect(() => { try { const s = JSON.parse(localStorage.getItem('cx-session') || 'null'); if (s) setSession(s); } catch {} setBooted(true); }, []);
+  useEffect(() => { try { const s = JSON.parse(localStorage.getItem('hfms-session') || 'null'); if (s) setSession(s); } catch {} setBooted(true); }, []);
   useEffect(() => { const h = () => { const v = location.hash.slice(1); if (v) setView(v); }; h(); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h); }, []);
   const go = v => { setView(v); history.replaceState(null, '', (v === 'admin' ? '/admin' : '/') + (v !== 'admin' && v !== 'home' ? '#' + v : '')); };
 
   const flash = m => { setToast(m); setTimeout(() => setToast(''), 2400); };
   const api = useCallback(async (url, method = 'GET', body) => {
-    const r = await fetch(url, { method, cache: 'no-store', headers: { 'content-type': 'application/json', 'x-passcode': session?.pass || '', 'x-user': encodeURIComponent(session?.name || '') }, body: body ? JSON.stringify(body) : undefined });
-    if (r.status === 401) { setSession(null); try { localStorage.removeItem('cx-session'); } catch {} throw new Error('Signed out'); }
+    const r = await fetch(url, { method, cache: 'no-store', headers: { 'content-type': 'application/json', authorization: `Bearer ${session?.token || ''}`, 'x-user': encodeURIComponent(session?.name || '') }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { setSession(null); try { localStorage.removeItem('hfms-session'); } catch {} throw new Error('Signed out'); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.statusText);
     return j;
@@ -61,7 +61,7 @@ export default function App({ initialView = 'home' }) {
   };
 
   if (!booted) return null;
-  if (!session) return <Login onDone={s => { setSession(s); try { localStorage.setItem('cx-session', JSON.stringify(s)); } catch {} }} />;
+  if (!session) return <Login onDone={s => { setSession(s); try { localStorage.setItem('hfms-session', JSON.stringify(s)); } catch {} }} />;
   if (err) return <div className="content"><div className="card bd">Could not load data: {err} <button className="btn sm" onClick={load}>Retry</button></div></div>;
   if (!data) return <div className="content muted">Loading…</div>;
 
@@ -75,7 +75,7 @@ export default function App({ initialView = 'home' }) {
   return (
     <div className="shell">
       <aside className="side">
-        <div className="logo"><Logo /><small>CX Platform · Product tracker</small></div>
+        <div className="logo"><Logo /><small>HFMS Website · Task tracker</small></div>
         {NAV.map(([id, label, Icon]) => <button key={id} className={`nav ${view === id ? 'on' : ''}`} onClick={() => go(id)}><Icon size={16} />{label}
           {id === 'blockers' && counts.blockers > 0 && <span className="count">{counts.blockers}</span>}
           {id === 'home' && counts.home > 0 && <span className="count" style={{ background: 'var(--red-bg)', color: 'var(--red-ink)' }}>{counts.home}</span>}</button>)}
@@ -85,8 +85,8 @@ export default function App({ initialView = 'home' }) {
         <div className="sidelabel">Workspace</div>
         <button className={`nav ${view === 'admin' ? 'on' : ''}`} onClick={() => go('admin')}><Settings size={16} />Admin</button>
         <div className="sidefoot">
-          <div className="me"><Avatar name={session.name} /><div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600 }}>{session.name}</div><div className="small faint">{data.storage === 'neon' ? 'Neon database' : 'Temporary storage'}</div></div>
-            <button className="btn ghost icon" title="Sign out" onClick={() => { setSession(null); localStorage.removeItem('cx-session'); }}><LogOut size={15} /></button></div>
+          <div className="me"><Avatar name={session.name} /><div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600 }}>{session.name}</div><div className="small faint">{session.email || 'MongoDB'}</div></div>
+            <button className="btn ghost icon" title="Sign out" onClick={() => { setSession(null); localStorage.removeItem('hfms-session'); }}><LogOut size={15} /></button></div>
         </div>
       </aside>
       <main className="main">
@@ -123,23 +123,27 @@ export default function App({ initialView = 'home' }) {
 }
 
 function Login({ onDone }) {
-  const [name, setName] = useState(''); const [pass, setPass] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pass, setPass] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const submit = async e => {
     e.preventDefault(); setBusy(true); setErr('');
-    const r = await fetch('/api/admin', { headers: { 'x-passcode': pass } });
+    try {
+      const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: pass }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) onDone({ name: name.trim() || j.name, email: j.email, token: j.token }); else setErr(j.error || 'Sign-in failed.');
+    } catch { setErr('Could not reach the server.'); }
     setBusy(false);
-    if (r.ok) onDone({ name: name.trim() || 'Team member', pass }); else setErr('That passcode is not right.');
   };
   return <div className="login">
     <form className="loginbox" onSubmit={submit}>
       <Logo size={30} />
-      <h1 style={{ fontSize: 22, margin: '22px 0 4px' }}>Sign in to the product tracker</h1>
-      <p className="muted" style={{ margin: '0 0 20px' }}>RSM VoC Kuwait platform and the CX SaaS product.</p>
+      <h1 style={{ fontSize: 22, margin: '22px 0 4px' }}>Sign in to the task tracker</h1>
+      <p className="muted" style={{ margin: '0 0 20px' }}>HFMS Website: from book page to community home.</p>
       <div style={{ display: 'grid', gap: 12 }}>
-        <Field label="Your name"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Neeraj" autoFocus /></Field>
-        <Field label="Team passcode"><input className="input" type="password" value={pass} onChange={e => setPass(e.target.value)} /></Field>
+        <Field label="Username (email)"><input className="input" type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} autoFocus /></Field>
+        <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={pass} onChange={e => setPass(e.target.value)} /></Field>
+        <Field label="Your name (optional, shown in activity)"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Neeraj" /></Field>
         {err && <div className="small" style={{ color: 'var(--red-ink)' }}>{err}</div>}
-        <button className="btn primary" style={{ height: 38, justifyContent: 'center' }} disabled={busy || !pass}><Lock size={15} />{busy ? 'Checking…' : 'Sign in'}</button>
+        <button className="btn primary" style={{ height: 38, justifyContent: 'center' }} disabled={busy || !pass || !email}><Lock size={15} />{busy ? 'Checking…' : 'Sign in'}</button>
       </div>
     </form>
   </div>;
@@ -173,7 +177,7 @@ function TaskForm({ t, set, ctx, isNew }) {
       <Field label="Risks"><textarea className="input" value={t.risks || ''} onChange={e => set('risks', e.target.value)} /></Field>
       <Field label="Developer remarks"><textarea className="input" value={t.remarks || ''} onChange={e => set('remarks', e.target.value)} /></Field>
       <Field label="UAT links"><textarea className="input" value={t.uat || ''} onChange={e => set('uat', e.target.value)} /></Field>
-      {t.rsm_ref && <Field label="RSM build reference"><textarea className="input" value={t.rsm_ref} onChange={e => set('rsm_ref', e.target.value)} /></Field>}
+      {t.rsm_ref && <Field label="Feature brief"><textarea className="input" value={t.rsm_ref} onChange={e => set('rsm_ref', e.target.value)} /></Field>}
     </>}
   </div>;
 }
@@ -197,7 +201,7 @@ function TaskDrawer({ task, ctx, onClose }) {
       <div className="db">
         {tab === 'details' && <>
           <TaskForm t={t} set={set} ctx={ctx} />
-          {t.basis && <p className="small faint" style={{ marginTop: 14 }}>Date basis: {t.basis}. Source: {t.source}. Conformance at import: {t.conformance}.</p>}
+          {t.basis && <p className="small faint" style={{ marginTop: 14 }}>Date basis: {t.basis}. Source: {t.source}.{t.conformance ? ` Conformance at import: ${t.conformance}.` : ''}</p>}
         </>}
         {tab === 'activity' && (!log ? <p className="muted">Loading…</p> : !log.length ? <p className="muted">No changes yet.</p> :
           <div className="list">{log.map(a => <div key={a.id} className="li" style={{ cursor: 'default', alignItems: 'flex-start' }}><Avatar name={a.actor || 'System'} sm /><div style={{ flex: 1 }}><div>{a.text}</div><div className="small faint">{a.actor || 'System'} · {new Date(a.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</div></div></div>)}</div>)}
@@ -233,7 +237,7 @@ function ReminderModal({ init, ctx, onClose }) {
   return <Modal title="New reminder" onClose={onClose}
     footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!r.title || !r.due} onClick={async () => { if (await ctx.act.meta('reminders', r)) { ctx.act.flash('Reminder added'); onClose(); } }}><Bell size={15} />Save reminder</button></>}>
     <div style={{ display: 'grid', gap: 14 }}>
-      <Field label="Reminder"><input className="input" value={r.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Chase RSM for benchmark data source" autoFocus /></Field>
+      <Field label="Reminder"><input className="input" value={r.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Chase HFMS for the audiobook buy links" autoFocus /></Field>
       <div className="grid2">
         <Field label="Date"><input className="input" type="date" value={r.due} onChange={e => set('due', e.target.value)} /></Field>
         <Field label="Project"><select className="input" value={r.project} onChange={e => set('project', e.target.value)}><option value="">All projects</option>{ctx.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>

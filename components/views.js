@@ -93,7 +93,7 @@ export function KanbanView({ tasks, stages, parties, act, project, projects }) {
   const quickAdd = async (s, laneKey) => {
     if (!title.trim()) return setAdding('');
     const extra = lane === 'section' ? { section: laneKey } : lane === 'owner' ? { owner: laneKey } : lane === 'party' && laneKey !== 'No blocker' ? { blocked_by: laneKey } : {};
-    await act.create({ requirement: title.trim(), status: s.name, type: 'Task', project: project !== 'all' ? project : (projects[0]?.id || 'rsm'), progress: s.done ? 100 : 0, ...extra });
+    await act.create({ requirement: title.trim(), status: s.name, type: 'Task', project: project !== 'all' ? project : (projects[0]?.id || 'plan'), progress: s.done ? 100 : 0, ...extra });
     setTitle(''); setAdding('');
   };
   return <>
@@ -284,9 +284,9 @@ export function TrackerView({ tasks, stages, parties, people, act, embedded }) {
 }
 export async function downloadXlsx(act) {
   act.flash('Preparing Excel file…');
-  const r = await fetch('/api/export/xlsx', { headers: { 'x-passcode': JSON.parse(localStorage.getItem('cx-session') || '{}').pass || '' } });
+  const r = await fetch('/api/export/xlsx', { headers: { authorization: `Bearer ${JSON.parse(localStorage.getItem('hfms-session') || '{}').token || ''}` } });
   if (!r.ok) return act.flash('Export failed');
-  const blob = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `CX-Product-Tracker-${todayISO()}.xlsx`; a.click();
+  const blob = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `HFMS-Task-Tracker-${todayISO()}.xlsx`; a.click();
 }
 
 /* ---------------- BLOCKERS ---------------- */
@@ -309,7 +309,7 @@ export function BlockersView({ tasks, stages, parties, act }) {
           </div>)}{!xs.length && <Empty>Nothing waiting on {p.name}.</Empty>}</div>
         </div>; })}
     </div>
-    <div className="card" style={{ marginTop: 16 }}><div className="hd"><Users size={15} /><h3>Open decisions from the Checklist</h3><span className="small muted">{decisions.length} items carry an open question. Tag who must answer with "Waiting on".</span></div>
+    <div className="card" style={{ marginTop: 16 }}><div className="hd"><Users size={15} /><h3>Open questions and decisions</h3><span className="small muted">{decisions.length} items carry an open question. Tag who must answer with "Waiting on".</span></div>
       <div className="list" style={{ maxHeight: 420, overflow: 'auto' }}>{decisions.map(t => <div key={t.id} className="li" onClick={() => act.open(t)}>
         <span className="code" style={{ width: 52 }}>{t.code}</span><span className="t">{t.roadblocks.replace(/^Open decision: /, '')}</span>
         <select className="input" style={{ width: 150, height: 28 }} value={t.blocked_by || ''} onClick={e => e.stopPropagation()} onChange={e => act.update(t, { blocked_by: e.target.value })}><option value="">Not assigned</option>{parties.map(p => <option key={p.id}>{p.name}</option>)}</select></div>)}</div></div>
@@ -322,7 +322,7 @@ export function PartyModal({ p, act, onClose }) {
     {p.id && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={async () => { if (confirm(`Delete ${p.name}? Tasks waiting on them keep the label until changed.`) && await act.metaDel('parties', p.id)) onClose(); }}><Trash2 size={15} />Delete</button>}
     <button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!v.name} onClick={async () => { if (await act.meta('parties', v)) onClose(); }}>Save</button></>}>
     <div style={{ display: 'grid', gap: 14 }}>
-      <Field label="Name"><input className="input" value={v.name} onChange={e => set('name', e.target.value)} placeholder="e.g. RSM IT, Vendor, Legal" autoFocus /></Field>
+      <Field label="Name"><input className="input" value={v.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Penguin, Vendor, Legal" autoFocus /></Field>
       <Field label="Description"><input className="input" value={v.description || ''} onChange={e => set('description', e.target.value)} /></Field>
       <Field label="Colour"><input type="color" className="swatch" value={v.color} onChange={e => set('color', e.target.value)} /></Field>
     </div>

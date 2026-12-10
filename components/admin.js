@@ -64,10 +64,10 @@ function DataTab({ ctx }) {
     <div className="card"><div className="hd"><FileSpreadsheet size={15} /><h3>Excel export</h3></div><div className="bd">
       <p className="muted" style={{ marginTop: 0 }}>A formatted workbook: Summary with progress by project and stage, the full task list, a Gantt chart coloured by stage with today and reminders marked, Due and upcoming, Blockers by party, and Reminders.</p>
       <div className="row"><button className="btn primary" onClick={() => downloadXlsx(ctx.act)}><Download size={15} />Download .xlsx</button>
-        <button className="btn" onClick={() => { const k = JSON.parse(localStorage.getItem('cx-session') || '{}').pass || ''; location.href = `/api/export?k=${encodeURIComponent(k)}`; }}><Download size={15} />CSV</button></div></div></div>
+        <button className="btn" onClick={() => { const k = JSON.parse(localStorage.getItem('hfms-session') || '{}').token || ''; location.href = `/api/export?t=${encodeURIComponent(k)}`; }}><Download size={15} />CSV</button></div></div></div>
     <div className="card"><div className="hd"><Database size={15} /><h3>Database</h3></div><div className="bd">
-      <p className="muted" style={{ marginTop: 0 }}>Storage: <b>{ctx.storage === 'neon' ? 'Neon Postgres (permanent)' : 'Temporary SQLite'}</b>. {ctx.allTasks.length} tasks, {ctx.reminders.length} reminders.</p>
-      <button className="btn danger" onClick={async () => { if (confirm('Reset all tasks and activity to the original Checklist import? Projects, stages, parties, people and reminders are kept. This cannot be undone.')) { await ctx.act.api('/api/admin', 'POST', { action: 'reseed' }); await ctx.act.load(); ctx.act.flash('Reset to Checklist import'); } }}><RotateCcw size={15} />Reset tasks to Checklist import</button></div></div>
+      <p className="muted" style={{ marginTop: 0 }}>Storage: <b>MongoDB Atlas (permanent)</b>. {ctx.allTasks.length} tasks, {ctx.reminders.length} reminders.</p>
+      <button className="btn danger" onClick={async () => { if (confirm('Reset all tasks and activity to the original HFMS sheet import? Projects, stages, parties, people and reminders are kept. This cannot be undone.')) { await ctx.act.api('/api/admin', 'POST', { action: 'reseed' }); await ctx.act.load(); ctx.act.flash('Reset to sheet import'); } }}><RotateCcw size={15} />Reset tasks to sheet import</button></div></div>
     <div className="card"><div className="hd"><Link2 size={15} /><h3>Linear</h3></div><div className="bd">
       <p className="muted" style={{ marginTop: 0 }}>Tasks can be mirrored into a Linear project, one issue per task with ID, stage, owner, due date and blocker. Ask Claude to sync, or add a Linear API key to this app later for automatic two-way sync.</p></div></div>
   </div>;
