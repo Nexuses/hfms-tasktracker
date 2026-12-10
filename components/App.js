@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Home as HomeIcon, KanbanSquare, CalendarDays, GanttChartSquare, Table2, OctagonAlert, History, Settings, Search, Plus, LogOut, Bell, Sparkles, ListTodo, Lock, Check, Trash2, X, ChevronDown } from 'lucide-react';
 import { todayISO, isDone, isOverdue, Modal, Field, StageBadge, Avatar, fmt } from './ui';
-import { HomeView, KanbanView, CalendarView, TimelineView, TrackerView, BlockersView, ActivityView } from './views';
+import { HomeView, KanbanView, CalendarView, TimelineView, TrackerView, ActivityView, PHASES } from './views';
 import { AdminView } from './admin';
 
 const LOGO = 'https://www.nexuses.in/assets/img/logo.webp';
@@ -13,7 +13,7 @@ export function Logo({ size = 26 }) {
 
 const NAV = [
   ['home', 'Home', HomeIcon], ['kanban', 'Kanban', KanbanSquare], ['calendar', 'Calendar', CalendarDays],
-  ['timeline', 'Timeline', GanttChartSquare], ['tracker', 'Tracker', Table2], ['blockers', 'Blockers', OctagonAlert], ['activity', 'Activity', History],
+  ['timeline', 'Timeline', GanttChartSquare], ['tracker', 'Tracker', Table2], ['activity', 'Activity', History],
 ];
 
 export default function App({ initialView = 'home' }) {
@@ -52,8 +52,8 @@ export default function App({ initialView = 'home' }) {
       try { const res = await api(`/api/tasks/${t.id}`, 'PATCH', patch); setData(d => ({ ...d, tasks: d.tasks.map(x => x.id === t.id ? res : x) })); if (open?.id === t.id) setOpen(res); return res; }
       catch (e) { flash(e.message); load(); }
     },
-    create: async body => { try { const res = await api('/api/tasks', 'POST', body); setData(d => ({ ...d, tasks: [...d.tasks, res] })); flash(`Created ${res.code}`); return res; } catch (e) { flash(e.message); } },
-    remove: async t => { if (!confirm(`Delete ${t.code}? This cannot be undone.`)) return; try { await api(`/api/tasks/${t.id}`, 'DELETE'); setData(d => ({ ...d, tasks: d.tasks.filter(x => x.id !== t.id) })); setOpen(null); flash(`Deleted ${t.code}`); } catch (e) { flash(e.message); } },
+    create: async body => { try { const res = await api('/api/tasks', 'POST', body); setData(d => ({ ...d, tasks: [...d.tasks, res] })); flash('Task created'); return res; } catch (e) { flash(e.message); } },
+    remove: async t => { if (!confirm(`Delete "${t.requirement}"? This cannot be undone.`)) return; try { await api(`/api/tasks/${t.id}`, 'DELETE'); setData(d => ({ ...d, tasks: d.tasks.filter(x => x.id !== t.id) })); setOpen(null); flash('Task deleted'); } catch (e) { flash(e.message); } },
     bulk: async body => { try { await api('/api/tasks/bulk', 'POST', body); await load(); flash('Updated'); } catch (e) { flash(e.message); } },
     meta: async (kind, body) => { try { await api(`/api/meta/${kind}`, 'POST', body); await load(); return true; } catch (e) { flash(e.message); } },
     metaDel: async (kind, id) => { try { await api(`/api/meta/${kind}?id=${encodeURIComponent(id)}`, 'DELETE'); await load(); return true; } catch (e) { flash(e.message); } },
@@ -67,20 +67,19 @@ export default function App({ initialView = 'home' }) {
 
   const { stages, parties, projects } = data;
   const scoped = data.tasks.filter(t => project === 'all' || t.project === project);
-  const filtered = q ? scoped.filter(t => `${t.code} ${t.requirement} ${t.area} ${t.section} ${t.owner} ${t.roadblocks}`.toLowerCase().includes(q.toLowerCase())) : scoped;
+  const filtered = q ? scoped.filter(t => `${t.requirement} ${t.section} ${t.owner} ${t.status} ${t.start_day} ${t.end_day}`.toLowerCase().includes(q.toLowerCase())) : scoped;
   const reminders = data.reminders.filter(r => project === 'all' || !r.project || r.project === project);
   const ctx = { ...data, tasks: filtered, allTasks: data.tasks, reminders, project, setProject, session, act };
-  const counts = { blockers: scoped.filter(t => t.blocked_by && !isDone(t, stages)).length, home: scoped.filter(t => isOverdue(t, stages)).length };
+  const counts = { home: scoped.filter(t => isOverdue(t, stages)).length };
 
   return (
     <div className="shell">
       <aside className="side">
         <div className="logo"><Logo /><small>HFMS Website · Task tracker</small></div>
         {NAV.map(([id, label, Icon]) => <button key={id} className={`nav ${view === id ? 'on' : ''}`} onClick={() => go(id)}><Icon size={16} />{label}
-          {id === 'blockers' && counts.blockers > 0 && <span className="count">{counts.blockers}</span>}
           {id === 'home' && counts.home > 0 && <span className="count" style={{ background: 'var(--red-bg)', color: 'var(--red-ink)' }}>{counts.home}</span>}</button>)}
-        <div className="sidelabel">Projects</div>
-        {[{ id: 'all', name: 'All projects', color: '#1a1f36' }, ...projects].map(p => <button key={p.id} className={`nav ${project === p.id ? 'on' : ''}`} onClick={() => setProject(p.id)}>
+        {projects.length > 1 && <div className="sidelabel">Projects</div>}
+        {projects.length > 1 && [{ id: 'all', name: 'All projects', color: '#1a1f36' }, ...projects].map(p => <button key={p.id} className={`nav ${project === p.id ? 'on' : ''}`} onClick={() => setProject(p.id)}>
           <span className="pchip" style={{ background: p.color }} />{p.name}<span className="count">{p.id === 'all' ? data.tasks.length : data.tasks.filter(t => t.project === p.id).length}</span></button>)}
         <div className="sidelabel">Workspace</div>
         <button className={`nav ${view === 'admin' ? 'on' : ''}`} onClick={() => go('admin')}><Settings size={16} />Admin</button>
@@ -91,17 +90,10 @@ export default function App({ initialView = 'home' }) {
       </aside>
       <main className="main">
         <div className="topbar">
-          <div className="search"><Search size={15} /><input placeholder="Search tasks, IDs, owners…" value={q} onChange={e => setQ(e.target.value)} />{q && <X size={14} style={{ cursor: 'pointer' }} onClick={() => setQ('')} />}</div>
+          <div className="search"><Search size={15} /><input placeholder="Search tasks, phases, owners…" value={q} onChange={e => setQ(e.target.value)} />{q && <X size={14} style={{ cursor: 'pointer' }} onClick={() => setQ('')} />}</div>
           <div className="spacer" />
           <button className="btn" onClick={() => act.newReminder({})}><Bell size={15} />Reminder</button>
-          <div style={{ position: 'relative' }}>
-            <button className="btn primary" onClick={() => setMenu(m => !m)}><Plus size={15} />Create<ChevronDown size={14} /></button>
-            {menu && <div className="menu" onMouseLeave={() => setMenu(false)}>
-              <button onClick={() => { setMenu(false); act.newTask({ type: 'Task' }); }}><ListTodo size={15} />New task</button>
-              <button onClick={() => { setMenu(false); act.newTask({ type: 'Feature' }); }}><Sparkles size={15} />New feature</button>
-              <button onClick={() => { setMenu(false); act.newReminder({}); }}><Bell size={15} />New reminder</button>
-            </div>}
-          </div>
+          <button className="btn primary" onClick={() => act.newTask({})}><Plus size={15} />New task</button>
         </div>
         <div className="content">
           {view === 'home' && <HomeView {...ctx} />}
@@ -109,7 +101,6 @@ export default function App({ initialView = 'home' }) {
           {view === 'calendar' && <CalendarView {...ctx} />}
           {view === 'timeline' && <TimelineView {...ctx} />}
           {view === 'tracker' && <TrackerView {...ctx} />}
-          {view === 'blockers' && <BlockersView {...ctx} />}
           {view === 'activity' && <ActivityView {...ctx} />}
           {view === 'admin' && <AdminView {...ctx} />}
         </div>
@@ -242,8 +233,8 @@ function ReminderModal({ init, ctx, onClose }) {
         <Field label="Date"><input className="input" type="date" value={r.due} onChange={e => set('due', e.target.value)} /></Field>
         <Field label="Project"><select className="input" value={r.project} onChange={e => set('project', e.target.value)}><option value="">All projects</option>{ctx.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
       </div>
-      <Field label="Linked task (optional)"><select className="input" value={r.task_id ?? ''} onChange={e => { const id = e.target.value ? Number(e.target.value) : null; const tk = tasks.find(x => x.id === id); setR(o => ({ ...o, task_id: id, ...(tk && !o.title ? { title: `${tk.code}: ${tk.requirement.slice(0, 60)}` } : {}), ...(tk?.due && !init.due ? { due: tk.due } : {}) })); }}>
-        <option value="">None</option>{tasks.map(t => <option key={t.id} value={t.id}>{t.code} · {t.requirement.slice(0, 70)}</option>)}</select></Field>
+      <Field label="Linked task (optional)"><select className="input" value={r.task_id ?? ''} onChange={e => { const id = e.target.value ? Number(e.target.value) : null; const tk = tasks.find(x => x.id === id); setR(o => ({ ...o, task_id: id, ...(tk && !o.title ? { title: tk.requirement.slice(0, 80) } : {}), ...(tk?.due && !init.due ? { due: tk.due } : {}) })); }}>
+        <option value="">None</option>{tasks.map(t => <option key={t.id} value={t.id}>{t.section} · {t.requirement.slice(0, 70)}</option>)}</select></Field>
       <Field label="Note"><textarea className="input" value={r.note} onChange={e => set('note', e.target.value)} /></Field>
     </div>
   </Modal>;

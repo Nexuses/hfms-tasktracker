@@ -1,27 +1,23 @@
 'use client';
 import { useState } from 'react';
 import { Table2, FolderKanban, Columns3, Users, UserCircle, Bell, Database, Plus, Trash2, Save, Download, FileSpreadsheet, RotateCcw, Link2 } from 'lucide-react';
-import { TrackerView, StageModal, PartyModal, downloadXlsx } from './views';
+import { TrackerView, StageModal, downloadXlsx } from './views';
 import { fmt } from './ui';
 
-const TABS = [['tasks', 'Tasks', Table2], ['projects', 'Projects', FolderKanban], ['stages', 'Kanban stages', Columns3], ['parties', 'Parties', Users], ['people', 'People', UserCircle], ['reminders', 'Reminders', Bell], ['data', 'Data and export', Database]];
+const TABS = [['tasks', 'Tasks', Table2], ['stages', 'Statuses', Columns3], ['people', 'Owners', UserCircle], ['reminders', 'Reminders', Bell], ['data', 'Data and export', Database]];
 
 export function AdminView(ctx) {
   const [tab, setTab] = useState('tasks');
   return <>
-    <div className="pagehead"><div><h1>Admin</h1><p>Update everything in one place: tasks, projects, Kanban stages, blocking parties, people and reminders.</p></div>
+    <div className="pagehead"><div><h1>Admin</h1><p>Update everything in one place: tasks, statuses, owners and reminders.</p></div>
       <div className="row"><button className="btn" onClick={() => downloadXlsx(ctx.act)}><FileSpreadsheet size={15} />Export to Excel</button><button className="btn primary" onClick={() => ctx.act.newTask({})}><Plus size={15} />New task</button></div></div>
     <div className="tabs">{TABS.map(([id, l, I]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}><I size={15} />{l}</button>)}</div>
     {tab === 'tasks' && <TrackerView {...ctx} embedded />}
-    {tab === 'projects' && <EditTable ctx={ctx} kind="projects" rows={ctx.projects} keyText
-      cols={[['id', 'ID (short code)', 120], ['name', 'Name', 220], ['description', 'Description', 380], ['color', 'Colour', 70, 'color'], ['sort', 'Order', 70, 'number']]}
-      blank={{ id: '', name: '', description: '', color: '#635bff', sort: ctx.projects.length + 1 }} />}
     {tab === 'stages' && <StagesTab ctx={ctx} />}
-    {tab === 'parties' && <PartiesTab ctx={ctx} />}
     {tab === 'people' && <EditTable ctx={ctx} kind="people" rows={ctx.people} cols={[['name', 'Name', 200], ['role', 'Role', 200], ['email', 'Email', 280]]} blank={{ name: '', role: '', email: '' }} />}
     {tab === 'reminders' && <EditTable ctx={ctx} kind="reminders" rows={ctx.reminders}
-      cols={[['title', 'Reminder', 360], ['due', 'Date', 150, 'date'], ['project', 'Project', 160, 'project'], ['note', 'Note', 280], ['done', 'Done', 60, 'check']]}
-      blank={{ title: '', due: new Date().toISOString().slice(0, 10), project: '', note: '', done: 0 }} />}
+      cols={[['title', 'Reminder', 360], ['due', 'Date', 150, 'date'], ['note', 'Note', 320], ['done', 'Done', 60, 'check']]}
+      blank={{ title: '', due: new Date().toISOString().slice(0, 10), project: 'plan', note: '', done: 0 }} />}
     {tab === 'data' && <DataTab ctx={ctx} />}
   </>;
 }
@@ -49,26 +45,18 @@ function EditTable({ ctx, kind, rows, cols, blank, keyText }) {
 
 function StagesTab({ ctx }) {
   const [edit, setEdit] = useState(null);
-  return <div className="card"><div className="hd"><h3>Kanban stages</h3><span className="small muted">Order sets the column order. A stage marked complete counts towards % done.</span><div className="spacer" /><button className="btn primary sm" onClick={() => setEdit({ name: '', color: '#8792a2', sort: (ctx.stages.at(-1)?.sort || 0) + 1, done: 0 })}><Plus size={14} />Add stage</button></div>
+  return <div className="card"><div className="hd"><h3>Statuses</h3><span className="small muted">Order sets the Kanban column order. A status marked complete counts towards % done.</span><div className="spacer" /><button className="btn primary sm" onClick={() => setEdit({ name: '', color: '#8792a2', sort: (ctx.stages.at(-1)?.sort || 0) + 1, done: 0 })}><Plus size={14} />Add stage</button></div>
     <div className="list">{ctx.stages.map(s => <div key={s.id} className="li" onClick={() => setEdit(s)}><span className="pchip" style={{ background: s.color, width: 14, height: 14 }} /><b className="t">{s.name}</b>{!!s.done && <span className="tag">Complete</span>}<span className="small muted">{ctx.allTasks.filter(t => t.status === s.name).length} tasks · order {s.sort}</span></div>)}</div>
     {edit && <StageModal s={edit} act={ctx.act} onClose={() => setEdit(null)} />}</div>;
-}
-function PartiesTab({ ctx }) {
-  const [edit, setEdit] = useState(null);
-  return <div className="card"><div className="hd"><h3>Parties that can block work</h3><div className="spacer" /><button className="btn primary sm" onClick={() => setEdit({ name: '', color: '#0570de', description: '' })}><Plus size={14} />Add party</button></div>
-    <div className="list">{ctx.parties.map(p => <div key={p.id} className="li" onClick={() => setEdit(p)}><span className="pchip" style={{ background: p.color, width: 14, height: 14 }} /><b className="t">{p.name} <span className="small muted" style={{ fontWeight: 400 }}>{p.description}</span></b><span className="small muted">{ctx.allTasks.filter(t => t.blocked_by === p.name).length} waiting</span></div>)}</div>
-    {edit && <PartyModal p={edit} act={ctx.act} onClose={() => setEdit(null)} />}</div>;
 }
 function DataTab({ ctx }) {
   return <div className="grid2">
     <div className="card"><div className="hd"><FileSpreadsheet size={15} /><h3>Excel export</h3></div><div className="bd">
-      <p className="muted" style={{ marginTop: 0 }}>A formatted workbook: Summary with progress by project and stage, the full task list, a Gantt chart coloured by stage with today and reminders marked, Due and upcoming, Blockers by party, and Reminders.</p>
+      <p className="muted" style={{ marginTop: 0 }}>The task list in the same columns as the Dev Timeline sheet: Phase, Task, Owner, Start, End, Start date, End date, Status.</p>
       <div className="row"><button className="btn primary" onClick={() => downloadXlsx(ctx.act)}><Download size={15} />Download .xlsx</button>
         <button className="btn" onClick={() => { const k = JSON.parse(localStorage.getItem('hfms-session') || '{}').token || ''; location.href = `/api/export?t=${encodeURIComponent(k)}`; }}><Download size={15} />CSV</button></div></div></div>
     <div className="card"><div className="hd"><Database size={15} /><h3>Database</h3></div><div className="bd">
       <p className="muted" style={{ marginTop: 0 }}>Storage: <b>MongoDB Atlas (permanent)</b>. {ctx.allTasks.length} tasks, {ctx.reminders.length} reminders.</p>
-      <button className="btn danger" onClick={async () => { if (confirm('Reset all tasks and activity to the original HFMS sheet import? Projects, stages, parties, people and reminders are kept. This cannot be undone.')) { await ctx.act.api('/api/admin', 'POST', { action: 'reseed' }); await ctx.act.load(); ctx.act.flash('Reset to sheet import'); } }}><RotateCcw size={15} />Reset tasks to sheet import</button></div></div>
-    <div className="card"><div className="hd"><Link2 size={15} /><h3>Linear</h3></div><div className="bd">
-      <p className="muted" style={{ marginTop: 0 }}>Tasks can be mirrored into a Linear project, one issue per task with ID, stage, owner, due date and blocker. Ask Claude to sync, or add a Linear API key to this app later for automatic two-way sync.</p></div></div>
+      <button className="btn danger" onClick={async () => { if (confirm('Reset everything (tasks, statuses, owners, reminders and activity) to the Dev Timeline sheet? Sign-in accounts are kept. This cannot be undone.')) { await ctx.act.api('/api/admin', 'POST', { action: 'reseed' }); await ctx.act.load(); ctx.act.flash('Reset to sheet import'); } }}><RotateCcw size={15} />Reset to the sheet</button></div></div>
   </div>;
 }
